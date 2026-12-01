@@ -27,7 +27,7 @@ val logback = "ch.qos.logback" % "logback-classic" % "1.6.8"
 val jclOverSlf4j = "org.slf4j" % "jcl-over-slf4j" % "2.0.20" // needed form amazon java sdk
 
 val scalatest = "org.scalatest" %% "scalatest" % "3.2.20"
-val awaitility = "org.awaitility" % "awaitility-scala" % "4.3.0"
+val awaitility = "org.awaitility" % "awaitility-scala" % "4.4.0"
 
 val amazonJavaSdkSqs = ("com.amazonaws" % "aws-java-sdk-sqs" % "1.12.699").exclude("commons-logging", "commons-logging")
 val amazonJavaV2SdkSqs = "software.amazon.awssdk" % "sqs" % "2.25.60"
