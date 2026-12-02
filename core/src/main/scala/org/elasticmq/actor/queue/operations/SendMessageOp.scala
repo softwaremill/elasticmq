@@ -31,8 +31,23 @@ trait SendMessageOp extends Logging {
   }
 
   def restoreMessages(messages: List[InternalMessage]): Unit = {
-    messages.foreach(addInternalMessage)
+    prepareForRestore(messages).foreach(addInternalMessage)
     logger.info(s"Restored ${messages.size} messages in queue ${queueData.name}")
+  }
+
+  /** Persistence doesn't store the FIFO flag nor the in-memory order index, so set them here: the queue's FIFO setting
+    * decides how messages are ordered, and for FIFO queues the original send order (creation time, then sequence
+    * number) is kept, also for messages created within the same millisecond.
+    */
+  private def prepareForRestore(messages: List[InternalMessage]): List[InternalMessage] = {
+    if (queueData.isFifo) {
+      messages
+        .sortBy(m => (m.createdMillis, m.sequenceNumber.flatMap(_.toLongOption).getOrElse(Long.MaxValue)))
+        .zipWithIndex
+        .map { case (m, index) => m.copy(isFifo = true, orderIndex = index) }
+    } else {
+      messages.map(m => if (m.isFifo) m.copy(isFifo = false) else m)
+    }
   }
 
   private def sendMessage(message: NewMessageData): ResultWithEvents[MessageData] = {

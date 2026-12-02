@@ -1,6 +1,7 @@
 package org.elasticmq.actor
 
 import org.elasticmq._
+import org.elasticmq.actor.queue.InternalMessage
 import org.elasticmq.actor.reply._
 import org.elasticmq.actor.test.{ActorTest, DataCreationHelpers, QueueManagerForEachTest}
 import org.elasticmq.msg._
@@ -595,6 +596,51 @@ class QueueActorMsgOpsTest extends ActorTest with QueueManagerForEachTest with D
       // Then
       resultsOriginal.map(_.id) should be(List(MessageId(m1ID)))
       resultsCopied.map(_.id) should be(List(MessageId(m1ID)))
+    }
+  }
+
+  test("restored FIFO messages should keep the message group blocked while a message is in flight") {
+    // Given: messages as a persistence layer restores them (without the FIFO flag and order index), where A1 is in
+    // flight (next delivery in the future) and A2, A3 share A1's creation time
+    val q1 = createQueueData("q1.fifo", MillisVisibilityTimeout(1L), isFifo = true)
+
+    def restored(id: String, created: Long, sequenceNumber: Long, nextDelivery: Long, receiveCount: Int) =
+      InternalMessage(
+        id,
+        scala.collection.mutable.Buffer.empty,
+        nextDelivery,
+        MessageContent(id),
+        Map.empty,
+        OffsetDateTimeUtil.ofEpochMilli(created),
+        orderIndex = 0,
+        if (receiveCount > 0) OnDateTimeReceived(OffsetDateTimeUtil.ofEpochMilli(created)) else NeverReceived,
+        receiveCount,
+        isFifo = false,
+        Some("A"),
+        Some(DeduplicationId(id)),
+        None,
+        Some(sequenceNumber.toString),
+        None
+      )
+
+    val messages = List(
+      restored("A3", created = 50L, sequenceNumber = 2L, nextDelivery = 50L, receiveCount = 0),
+      restored("A2", created = 50L, sequenceNumber = 1L, nextDelivery = 50L, receiveCount = 0),
+      restored("A1", created = 50L, sequenceNumber = 0L, nextDelivery = 10000L, receiveCount = 1)
+    )
+
+    for {
+      case Right(queueActor) <- queueManagerActor ? CreateQueue(q1)
+      _ <- queueActor ? RestoreMessages(messages)
+
+      // When
+      whileInFlight <- queueActor ? ReceiveMessages(DefaultVisibilityTimeout, 10, None, None)
+      _ = nowProvider.mutableNowMillis.set(10000L)
+      afterVisibilityTimeout <- queueActor ? ReceiveMessages(MillisVisibilityTimeout(1000L), 10, None, None)
+    } yield {
+      // Then
+      whileInFlight should be(empty)
+      afterVisibilityTimeout.map(_.id.id) should be(List("A1", "A2", "A3"))
     }
   }
 
