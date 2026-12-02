@@ -284,9 +284,12 @@ include classpath("application.conf")
 
 messages-storage {
   enabled = true
-  uri = "jdbc:h2:/home/me/elasticmq"
+  uri = "jdbc:h2:/home/me/elasticmq;WRITE_DELAY=0"
 }
 ````
+
+`WRITE_DELAY=0` makes H2 write each commit to the database file before ElasticMQ responds, so acknowledged messages
+aren't lost if the process is killed.
 
 On startup, any queues and their messages persisted in the database will be recreated. Messages older than their
 queue's retention period (4 days by default with `strict` [SQS limits](#sqs-limits)) are deleted shortly after.
