@@ -629,6 +629,17 @@
       "type": "java.lang.reflect.Field[]"
     },
     {
+      "type": "java.lang.reflect.InvocationTargetException",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.Throwable"
+          ]
+        }
+      ]
+    },
+    {
       "type": "java.lang.reflect.Method[]"
     },
     {
@@ -1000,6 +1011,14 @@
       ]
     },
     {
+      "type": "org.apache.pekko.actor.ArgsReflectConstructor",
+      "fields": [
+        {
+          "name": "initialized$lzy1"
+        }
+      ]
+    },
+    {
       "type": "org.apache.pekko.actor.CoordinatedShutdown",
       "fields": [
         {
@@ -1103,6 +1122,14 @@
     {
       "type": "org.apache.pekko.actor.LocalActorRefProvider$SystemGuardian",
       "allDeclaredConstructors": true
+    },
+    {
+      "type": "org.apache.pekko.actor.NoArgsReflectConstructor",
+      "fields": [
+        {
+          "name": "initialized$lzy2"
+        }
+      ]
     },
     {
       "type": "org.apache.pekko.actor.Props$EmptyActor",
@@ -1273,6 +1300,11 @@
     },
     {
       "type": "org.apache.pekko.event.DeadLetterListener",
+      "fields": [
+        {
+          "name": "coordinatedShutdown$lzy1"
+        }
+      ],
       "methods": [
         {
           "name": "<init>",
@@ -1404,6 +1436,14 @@
     },
     {
       "type": "org.apache.pekko.http.impl.engine.server.HttpServerBluePrint$ControllerStage$$anon$10",
+      "fields": [
+        {
+          "name": "OneHundredContinueStage$lzy1"
+        }
+      ]
+    },
+    {
+      "type": "org.apache.pekko.http.impl.engine.server.HttpServerBluePrint$ControllerStage$$anon$9",
       "fields": [
         {
           "name": "OneHundredContinueStage$lzy1"
@@ -1653,6 +1693,14 @@
       ]
     },
     {
+      "type": "org.apache.pekko.stream.ActorMaterializerSettings",
+      "fields": [
+        {
+          "name": "toAttributes$lzy1"
+        }
+      ]
+    },
+    {
       "type": "org.apache.pekko.stream.Attributes$SourceLocation",
       "fields": [
         {
@@ -1691,6 +1739,14 @@
       ]
     },
     {
+      "type": "org.apache.pekko.stream.impl.fusing.GraphInterpreter",
+      "fields": [
+        {
+          "name": "defaultErrorReportingLogLevel$lzy1"
+        }
+      ]
+    },
+    {
       "type": "org.apache.pekko.stream.impl.fusing.GraphInterpreterShell",
       "fields": [
         {
@@ -1698,6 +1754,14 @@
         },
         {
           "name": "log$lzy1"
+        }
+      ]
+    },
+    {
+      "type": "org.apache.pekko.stream.impl.fusing.MapAsyncUnordered$$anon$28",
+      "fields": [
+        {
+          "name": "decider$lzy10"
         }
       ]
     },
@@ -1729,13 +1793,32 @@
       ]
     },
     {
+      "type": "org.apache.pekko.stream.stage.GraphStageLogic$StageActor$LazyDispatch",
+      "fields": [
+        {
+          "name": "state"
+        }
+      ]
+    },
+    {
       "type": "org.apache.pekko.stream.stage.GraphStageLogic[]"
+    },
+    {
+      "type": "org.apache.pekko.util.ByteString",
+      "fields": [
+        {
+          "name": "hashCode$lzy1"
+        }
+      ]
     },
     {
       "type": "org.apache.pekko.util.ByteString$ByteString1"
     },
     {
       "type": "org.apache.pekko.util.ByteString$ByteString1C"
+    },
+    {
+      "type": "org.apache.pekko.util.ByteString$ByteString2"
     },
     {
       "type": "org.apache.pekko.util.ByteString$ByteStrings"
