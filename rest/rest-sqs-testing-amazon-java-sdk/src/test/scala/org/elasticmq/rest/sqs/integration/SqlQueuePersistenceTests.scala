@@ -57,7 +57,7 @@ class SqlQueuePersistenceTests extends IntegrationTestsBase with SQSRestServerWi
     val persistenceConfig = SqlQueuePersistenceConfig(
       enabled = true,
       driverClass = "org.h2.Driver",
-      uri = "jdbc:h2:./elasticmq-h2-v2",
+      uri = "jdbc:h2:./elasticmq-h2-v2;WRITE_DELAY=0",
       pruneDataOnInit = pruneDataOnInit
     )
 
