@@ -122,6 +122,7 @@ class AwsSdkV2SqsClient(client: software.amazon.awssdk.services.sqs.SqsClient) e
       result.messageId(),
       result.md5OfMessageBody(),
       Option(result.md5OfMessageAttributes()),
+      Option(result.md5OfMessageSystemAttributes()),
       Option(result.sequenceNumber())
     )
   }

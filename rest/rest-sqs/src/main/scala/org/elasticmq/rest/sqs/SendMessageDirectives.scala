@@ -33,7 +33,7 @@ trait SendMessageDirectives {
 
         validateMessageAttributes(params.MessageAttributes.getOrElse(Map.empty))
 
-        doSendMessage(queueActor, message).map {
+        doSendMessage(queueActor, message, params.MessageSystemAttributes.getOrElse(Map.empty)).map {
           case MessageSendOutcome(message, digest, messageAttributeDigest, messageSystemAttributeDigest) =>
             complete(
               SendMessageResponse(
@@ -176,7 +176,8 @@ trait SendMessageDirectives {
 
   def doSendMessage(
       queueActor: ActorRef,
-      message: NewMessageData
+      message: NewMessageData,
+      messageSystemAttributes: Map[String, MessageAttribute] = Map.empty
   ): Future[MessageSendOutcome] = {
     val digest = md5Digest(message.content.value)
 
@@ -186,9 +187,16 @@ trait SendMessageDirectives {
       Some(md5AttributeDigest(message.messageAttributes))
     }
 
+    // SQS digests the system attributes given in the request, as it does the message attributes
+    val systemMessageAttributeDigest = if (messageSystemAttributes.isEmpty) {
+      None
+    } else {
+      Some(md5AttributeDigest(messageSystemAttributes))
+    }
+
     for {
       message <- queueActor ? SendMessage(message)
-    } yield MessageSendOutcome(message, digest, messageAttributeDigest, systemMessageAttributeDigest = None)
+    } yield MessageSendOutcome(message, digest, messageAttributeDigest, systemMessageAttributeDigest)
   }
 
   def validateMessageAttributes(messageAttributes: Map[String, MessageAttribute]): Unit = {
