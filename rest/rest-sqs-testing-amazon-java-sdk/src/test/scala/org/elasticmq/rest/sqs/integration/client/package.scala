@@ -68,6 +68,7 @@ case class SendMessageResult(
     messageId: String,
     md5OfMessageBody: String,
     md5OfMessageAttributes: Option[String],
+    md5OfMessageSystemAttributes: Option[String],
     sequenceNumber: Option[String]
 )
 
