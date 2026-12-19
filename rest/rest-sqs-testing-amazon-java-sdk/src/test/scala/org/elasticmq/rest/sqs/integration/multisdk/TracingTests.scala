@@ -110,4 +110,36 @@ trait TracingTests extends IntegrationTestsBase {
     message.attributes should have size 1
     message.attributes.get(AWSTraceHeader) shouldBe Some("123456789")
   }
+
+  // The trace header and its digest were returned by SQS for this SendMessage
+  private val RecordedTraceHeader = "Root=1-5759e988-bd862e3fe1be46a994272793;Parent=53995c3f42cd8ad8;Sampled=1"
+  private val RecordedTraceHeaderDigest = "5ae4d5d7636402d80f4eb6d213245a88"
+
+  test("Sending a message with a trace ID system attribute should return the digest of the system attributes") {
+    val queueUrl = testClient.createQueue("testQueue1").toOption.get
+
+    val withTrace = testClient.sendMessage(queueUrl, "Message 1", awsTraceHeader = Some(RecordedTraceHeader))
+    withTrace.toOption.get.md5OfMessageSystemAttributes shouldBe Some(RecordedTraceHeaderDigest)
+
+    val withoutTrace = testClient.sendMessage(queueUrl, "Message 2")
+    withoutTrace.toOption.get.md5OfMessageSystemAttributes shouldBe None
+  }
+
+  test("Sending messages in batch should return the digest of the system attributes for each entry that has them") {
+    val queueUrl = testClient.createQueue("testQueue1").toOption.get
+
+    val result = testClient
+      .sendMessageBatch(
+        queueUrl,
+        List(
+          SendMessageBatchEntry("id1", "message 1", awsTraceHeader = Some(RecordedTraceHeader)),
+          SendMessageBatchEntry("id2", "message 2")
+        )
+      )
+      .toOption
+      .get
+
+    result.successful.find(_.id == "id1").get.md5OfMessageSystemAttributes shouldBe Some(RecordedTraceHeaderDigest)
+    result.successful.find(_.id == "id2").get.md5OfMessageSystemAttributes shouldBe None
+  }
 }

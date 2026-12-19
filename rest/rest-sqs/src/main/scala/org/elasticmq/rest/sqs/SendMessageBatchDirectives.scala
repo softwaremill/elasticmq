@@ -31,7 +31,7 @@ trait SendMessageBatchDirectives {
           val message =
             createMessage(messageData.toSendMessageActionRequest(batch.QueueUrl), queueData, index, p.xRayTracingHeader)
 
-          doSendMessage(queueActor, message).map {
+          doSendMessage(queueActor, message, messageData.MessageSystemAttributes.getOrElse(Map.empty)).map {
             case MessageSendOutcome(message, digest, messageAttributeDigest, systemMessageAttributeDigest) =>
               BatchMessageSendResponseEntry(
                 id,
