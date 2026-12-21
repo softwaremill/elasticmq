@@ -24,7 +24,7 @@
     "testcontainers": "^12.2.1"
   },
   "overrides": {
-    "glob": "^14.0.4",
+    "glob": "^14.0.9",
     "test-exclude": {
       "minimatch": "^11.0.5"
     }
