@@ -22,7 +22,10 @@ trait ExceptionDirectives extends Logging {
           e.toXml(EmptyRequestId)
         }
       case _ =>
-        respondWithHeader(`X-Amzn-Query-Error`(e.errorType)) {
+        // SQS sends the Query protocol's error code and fault, e.g. "AWS.SimpleQueueService.NonExistentQueue;Sender".
+        // SDKs in query-compatible mode take the error code from this header.
+        val fault = if (e.httpStatusCode >= 500) "Receiver" else "Sender"
+        respondWithHeader(`X-Amzn-Query-Error`(s"${e.code};$fault")) {
           complete(e.httpStatusCode, ErrorResponse(e.errorType, e.message))
         }
     }
