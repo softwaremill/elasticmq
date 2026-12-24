@@ -46,7 +46,8 @@ trait QueueActorWaitForMessagesOps extends ReplyingActor with QueueActorMessageO
           logger.debug(s"${queueData.name}: Awaiting messages: start for sequence $seq.")
           scheduleTimeoutReply(seq, waitForMessages)
           scheduleTryReplyWhenAvailable()
-          DoNotReply()
+          // There might be no messages to return because they were moved to the DLQ or expired
+          ResultWithEvents.onlyEvents(result.events).send()
         } else
           result.send()
 
@@ -77,6 +78,9 @@ trait QueueActorWaitForMessagesOps extends ReplyingActor with QueueActorMessageO
           result.send(Some(originalSender))
           awaitingReply.remove(seq)
           tryReply()
+        } else {
+          ResultWithEvents.onlyEvents(result.events).send()
+          ()
         }
       case _ => // do nothing
     }
