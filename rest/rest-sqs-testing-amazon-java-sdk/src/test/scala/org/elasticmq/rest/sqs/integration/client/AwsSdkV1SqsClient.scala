@@ -118,6 +118,7 @@ class AwsSdkV1SqsClient(client: AmazonSQS) extends SqsClient {
       result.getMessageId,
       result.getMD5OfMessageBody,
       Option(result.getMD5OfMessageAttributes),
+      Option(result.getMD5OfMessageSystemAttributes),
       Option(result.getSequenceNumber)
     )
   }
