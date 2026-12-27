@@ -28,9 +28,9 @@ class FifoDeduplicationIdsHistoryTest extends AnyFunSuite with Matchers {
       .map(_.id) shouldBe List(DeduplicationId("1"), DeduplicationId("2"), DeduplicationId("3"), DeduplicationId("4"))
   }
 
-  test("History should not override given deduplication ID entry if such one already exists") {
+  test("History should not override an active deduplication ID") {
     val history = FifoDeduplicationIdsHistory.newHistory()
-    val OffsetDateTimeInPast = OffsetDateTime.now().minusMinutes(10)
+    val OffsetDateTimeInPast = OffsetDateTime.now().minusMinutes(1)
     val updatedHistory = history
       .addNew(newInternalMessage(Some(DeduplicationId("1")), OffsetDateTimeInPast))
       .addNew(newInternalMessage(Some(DeduplicationId("1")), OffsetDateTime.now()))
@@ -55,6 +55,34 @@ class FifoDeduplicationIdsHistoryTest extends AnyFunSuite with Matchers {
     updatedHistory.wasRegistered(Some(DeduplicationId("4"))) should be(defined)
     updatedHistory.wasRegistered(Some(DeduplicationId("7"))) should not be defined
     updatedHistory.wasRegistered(None) should not be defined
+  }
+
+  private val created = OffsetDateTime.parse("2026-01-01T12:00:00Z")
+  private val expiry = created.plusMinutes(5)
+  private val id = Some(DeduplicationId("reused"))
+  private val original = newInternalMessage(id, created)
+  private val registered = FifoDeduplicationIdsHistory.newHistory().addNew(original)
+
+  private def at(time: OffsetDateTime): NowProvider = new NowProvider {
+    override def now: OffsetDateTime = time
+  }
+
+  test("Cleanup should remove an ID at exactly five minutes") {
+    registered.cleanOutdatedMessages(at(expiry.minusNanos(1))) shouldBe registered
+    registered.cleanOutdatedMessages(at(expiry)) shouldBe FifoDeduplicationIdsHistory.newHistory()
+  }
+
+  test("An expired ID should not suppress a message before cleanup") {
+    registered.wasRegistered(id, at(expiry.minusNanos(1))) shouldBe Some(original)
+    registered.wasRegistered(id, at(expiry)) shouldBe None
+    registered.wasRegistered(id, at(expiry.plusNanos(1))) shouldBe None
+  }
+
+  test("Reusing an expired ID before cleanup should start a new window") {
+    val replacement = newInternalMessage(id, expiry)
+    val updated = registered.addNew(replacement, at(expiry)).cleanOutdatedMessages(at(expiry.plusSeconds(1)))
+    updated.wasRegistered(id, at(expiry.plusSeconds(1))) shouldBe Some(replacement)
+    updated.cleanOutdatedMessages(at(expiry.plusMinutes(5))) shouldBe FifoDeduplicationIdsHistory.newHistory()
   }
 
   test("History should erase all entries that were created 5 or more minutes ago") {

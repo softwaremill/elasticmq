@@ -52,7 +52,7 @@ trait SendMessageOp extends Logging {
 
   private def sendMessage(message: NewMessageData): ResultWithEvents[MessageData] = {
     if (queueData.isFifo) {
-      CommonOperations.wasRegistered(message, fifoMessagesHistory) match {
+      CommonOperations.wasRegistered(message, fifoMessagesHistory, nowProvider) match {
         case Some(messageOnQueue) => ResultWithEvents.onlyValue(messageOnQueue.toMessageData)
         case None                 => addMessage(message)
       }
@@ -74,7 +74,7 @@ trait SendMessageOp extends Logging {
 
   private def addInternalMessage(internalMessage: InternalMessage): Unit = {
     messageQueue += internalMessage
-    fifoMessagesHistory = fifoMessagesHistory.addNew(internalMessage)
+    fifoMessagesHistory = fifoMessagesHistory.addNew(internalMessage, nowProvider)
   }
 }
 
