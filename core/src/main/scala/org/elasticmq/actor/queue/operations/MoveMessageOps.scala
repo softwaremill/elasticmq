@@ -20,7 +20,11 @@ trait MoveMessageOps extends Logging {
     destination match {
       case MoveToDLQ =>
         if (queueData.isFifo) {
-          CommonOperations.wasRegistered(messageWithSourceQueueName.toNewMessageData, fifoMessagesHistory) match {
+          CommonOperations.wasRegistered(
+            messageWithSourceQueueName.toNewMessageData,
+            fifoMessagesHistory,
+            nowProvider
+          ) match {
             case Some(_) => ResultWithEvents.empty
             case None    =>
               logger.debug(s"Moved message (${messageWithSourceQueueName.id}) from FIFO queue to ${queueData.name}")
@@ -41,7 +45,7 @@ trait MoveMessageOps extends Logging {
 
   private def moveMessageToQueue(internalMessage: InternalMessage): ResultWithEvents[Unit] = {
     messageQueue += internalMessage
-    fifoMessagesHistory = fifoMessagesHistory.addNew(internalMessage)
+    fifoMessagesHistory = fifoMessagesHistory.addNew(internalMessage, nowProvider)
 
     ResultWithEvents.onlyEvents(List(QueueEvent.MessageAdded(queueData.name, internalMessage.snapshot)))
   }

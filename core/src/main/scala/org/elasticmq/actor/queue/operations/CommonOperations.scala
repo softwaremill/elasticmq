@@ -8,9 +8,10 @@ object CommonOperations {
 
   def wasRegistered(
       newMessage: NewMessageData,
-      deduplicationIdsHistory: FifoDeduplicationIdsHistory
+      deduplicationIdsHistory: FifoDeduplicationIdsHistory,
+      nowProvider: NowProvider
   ): Option[InternalMessage] = {
-    deduplicationIdsHistory.wasRegistered(newMessage.messageDeduplicationId)
+    deduplicationIdsHistory.wasRegistered(newMessage.messageDeduplicationId, nowProvider)
   }
 
   def computeNextDelivery(

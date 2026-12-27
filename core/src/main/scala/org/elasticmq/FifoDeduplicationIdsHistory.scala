@@ -22,26 +22,36 @@ case class FifoDeduplicationIdsHistory(
     deduplicationIdsByCreationDate: List[DeduplicationIdWithCreationDate]
 ) extends LazyLogging {
 
-  def addNew(message: InternalMessage): FifoDeduplicationIdsHistory = {
+  private def expired(created: OffsetDateTime, now: OffsetDateTime): Boolean =
+    !created.plusMinutes(DeduplicationIntervalMinutes).isAfter(now)
+
+  def addNew(message: InternalMessage, nowProvider: NowProvider = new NowProvider): FifoDeduplicationIdsHistory = {
     message.messageDeduplicationId match {
-      case Some(deduplicationId) if !messagesByDeduplicationId.contains(deduplicationId) =>
+      case Some(id) if wasRegistered(Some(id), nowProvider).isEmpty =>
+        // A reused ID must not be evicted when cleanup reaches its old timestamp.
+        val retained =
+          if (messagesByDeduplicationId.contains(id)) deduplicationIdsByCreationDate.filterNot(_.id == id)
+          else deduplicationIdsByCreationDate
         new FifoDeduplicationIdsHistory(
-          messagesByDeduplicationId + ((deduplicationId, message)),
-          deduplicationIdsByCreationDate :+ DeduplicationIdWithCreationDate(deduplicationId, message.created)
+          messagesByDeduplicationId.updated(id, message),
+          retained :+ DeduplicationIdWithCreationDate(id, message.created)
         )
       case _ => this
     }
   }
 
-  def wasRegistered(maybeDeduplicationId: Option[DeduplicationId]): Option[InternalMessage] =
-    maybeDeduplicationId.flatMap(deduplicationId => messagesByDeduplicationId.get(deduplicationId))
+  def wasRegistered(
+      maybeDeduplicationId: Option[DeduplicationId],
+      nowProvider: NowProvider = new NowProvider
+  ): Option[InternalMessage] =
+    maybeDeduplicationId.flatMap(messagesByDeduplicationId.get).filterNot(m => expired(m.created, nowProvider.now))
 
   def cleanOutdatedMessages(nowProvider: NowProvider): FifoDeduplicationIdsHistory = {
     val now = nowProvider.now
     val (idsToRemove, notTerminatedMessages) =
       partitionMapUntil(deduplicationIdsByCreationDate)(
         map = _.id,
-        cond = _.creationDate.plusMinutes(DeduplicationIntervalMinutes).isBefore(now)
+        cond = entry => expired(entry.creationDate, now)
       )
 
     if (idsToRemove.nonEmpty) {
