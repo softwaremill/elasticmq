@@ -17,6 +17,24 @@ class QueueManagerActor(nowProvider: NowProvider, limits: Limits, queueEventList
     with QueueManagerMessageMoveOps
     with Logging {
 
+  import QueueManagerActor.QueueStopped
+
+  private case class PendingDeletion(
+      actorRef: ActorRef,
+      requesters: Vector[ActorRef],
+      creates: Vector[(CreateQueue, ActorRef)] = Vector.empty
+  )
+  private val pendingDeletions = mutable.Map.empty[String, PendingDeletion]
+
+  override def receive: Receive = super.receive.orElse { case QueueStopped(name, actorRef) =>
+    pendingDeletions.get(name).filter(_.actorRef == actorRef).foreach { pending =>
+      val _ = pendingDeletions.remove(name)
+      queueEventListener.foreach(_ ! QueueEvent.QueueDeleted(name))
+      pending.requesters.foreach(_ ! ())
+      pending.creates.foreach { case (request, requester) => self.tell(request, requester) }
+    }
+  }
+
   type M[X] = QueueManagerMsg[X]
   val ev: ClassTag[QueueManagerMsg[Unit]] = classTag[M[Unit]]
 
@@ -26,6 +44,11 @@ class QueueManagerActor(nowProvider: NowProvider, limits: Limits, queueEventList
   def receiveAndReply[T](msg: QueueManagerMsg[T]): ReplyAction[T] = {
     val self = context.self
     msg match {
+      case request @ CreateQueue(data) if pendingDeletions.contains(data.name) =>
+        val pending = pendingDeletions(data.name)
+        pendingDeletions.update(data.name, pending.copy(creates = pending.creates :+ (request -> sender())))
+        DoNotReply()
+
       case CreateQueue(request) =>
         queues.get(request.name) match {
           case Some(metadata) =>
@@ -54,8 +77,22 @@ class QueueManagerActor(nowProvider: NowProvider, limits: Limits, queueEventList
 
       case DeleteQueue(queueName) =>
         logger.info(s"Deleting queue $queueName")
-        queues.remove(queueName).foreach { case ActorWithQueueData(actorRef, _) => context.stop(actorRef) }
-        queueEventListener.foreach(_ ! QueueEvent.QueueDeleted(queueName))
+        pendingDeletions.get(queueName) match {
+          case Some(pending) =>
+            pendingDeletions.update(queueName, pending.copy(requesters = pending.requesters :+ sender()))
+            DoNotReply()
+          case None =>
+            queues.remove(queueName) match {
+              case Some(ActorWithQueueData(actorRef, _)) =>
+                pendingDeletions.put(queueName, PendingDeletion(actorRef, Vector(sender())))
+                context.watchWith(actorRef, QueueStopped(queueName, actorRef))
+                context.stop(actorRef)
+                DoNotReply()
+              case None =>
+                queueEventListener.foreach(_ ! QueueEvent.QueueDeleted(queueName))
+                ReplyWith(())
+            }
+        }
 
       case LookupQueue(queueName) =>
         val result = queues.get(queueName).map(_.actorRef)
@@ -130,4 +167,8 @@ class QueueManagerActor(nowProvider: NowProvider, limits: Limits, queueEventList
         (requested.tags.nonEmpty && existing.tags != requested.tags)
     )
   }
+}
+
+object QueueManagerActor {
+  private case class QueueStopped(name: String, actorRef: ActorRef)
 }

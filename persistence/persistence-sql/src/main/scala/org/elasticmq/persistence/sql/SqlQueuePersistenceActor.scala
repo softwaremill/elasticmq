@@ -1,6 +1,6 @@
 package org.elasticmq.persistence.sql
 
-import org.apache.pekko.actor.{Actor, ActorRef}
+import org.apache.pekko.actor.{Actor, ActorRef, Status}
 import org.apache.pekko.util.Timeout
 import org.elasticmq.ElasticMQError
 import org.elasticmq.actor.queue._
@@ -13,6 +13,7 @@ import scala.collection.mutable
 import scala.concurrent.{ExecutionContext, Future}
 import scala.concurrent.duration.DurationInt
 import scala.util.{Failure, Success}
+import scala.util.control.NonFatal
 
 case class GetAllMessages(queueName: String) extends Replyable[List[InternalMessage]]
 
@@ -29,17 +30,31 @@ class SqlQueuePersistenceActor(
   implicit val timeout: Timeout = Timeout(5.seconds)
   implicit val ec: ExecutionContext = context.dispatcher
 
+  override def preStart(): Unit = {
+    super.preStart()
+    queueRepo.findAll().foreach { queue =>
+      val _ = repos.put(queue.name, new MessageRepository(queue.name, db))
+    }
+  }
+
+  private def replyWithPersistenceResult(result: => Any): Unit = {
+    try sender() ! result
+    catch {
+      case NonFatal(exception) =>
+        logger.error("SQL queue persistence operation failed", exception)
+        sender() ! Status.Failure(exception)
+    }
+  }
+
   def receive: Receive = {
     case QueueEvent.QueueCreated(queueData) =>
       logger.debug(s"Storing queue data: $queueData")
 
-      if (repos.contains(queueData.name)) {
-        val _: Int = queueRepo.update(CreateQueueMetadata.from(queueData))
-      } else {
-        queueRepo.add(CreateQueueMetadata.from(queueData))
-        repos.put(queueData.name, new MessageRepository(queueData.name, db))
-        ()
+      val metadata = CreateQueueMetadata.from(queueData)
+      if (queueRepo.update(metadata) == 0) {
+        val _ = queueRepo.add(metadata)
       }
+      val _ = repos.getOrElseUpdate(queueData.name, new MessageRepository(queueData.name, db))
 
     case QueueEvent.QueueDeleted(queueName) =>
       logger.debug(s"Removing queue data for queue $queueName")
@@ -57,22 +72,30 @@ class SqlQueuePersistenceActor(
       logger.whenDebugEnabled {
         logger.debug(s"Adding new message: $message")
       }
-      repos.get(queueName).foreach(_.add(message))
-      sender() ! OperationSuccessful
+      replyWithPersistenceResult {
+        val rows = repos(queueName).add(message)
+        if (rows != 1) throw new IllegalStateException("Expected one inserted SQL message")
+        OperationSuccessful
+      }
 
     case QueueEvent.MessageUpdated(queueName, message) =>
       logger.whenDebugEnabled {
         logger.debug(s"Updating message: $message")
       }
-      repos.get(queueName).foreach(_.update(message))
-      sender() ! OperationSuccessful
+      replyWithPersistenceResult {
+        val rows = repos(queueName).update(message)
+        if (rows != 1) throw new IllegalStateException("Expected one updated SQL message")
+        OperationSuccessful
+      }
 
     case QueueEvent.MessageRemoved(queueName, messageId) =>
       logger.whenDebugEnabled {
         logger.debug(s"Removing message with id $messageId")
       }
-      repos.get(queueName).foreach(_.remove(messageId))
-      sender() ! OperationSuccessful
+      replyWithPersistenceResult {
+        repos(queueName).remove(messageId)
+        OperationSuccessful
+      }
 
     case QueueEvent.Restore(queueManagerActor: ActorRef) =>
       val recip = sender()
@@ -82,7 +105,7 @@ class SqlQueuePersistenceActor(
       }
 
     case GetAllMessages(queueName) =>
-      repos.get(queueName).foreach(repo => sender() ! repo.findAll())
+      replyWithPersistenceResult(repos(queueName).findAll())
   }
 
   private def createQueues(
