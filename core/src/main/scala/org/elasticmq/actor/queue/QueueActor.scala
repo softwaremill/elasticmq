@@ -22,6 +22,11 @@ class QueueActor(
     with ReplyingActor
     with Logging {
 
+  override def postStop(): Unit = {
+    stopNotifications()
+    super.postStop()
+  }
+
   type M[X] = QueueMsg[X]
   val ev = classTag[M[Unit]]
 

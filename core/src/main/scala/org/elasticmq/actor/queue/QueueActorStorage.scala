@@ -31,6 +31,13 @@ trait QueueActorStorage {
   var messageQueue: MessageQueue = MessageQueue(queueData.isFifo)
   var fifoMessagesHistory: FifoDeduplicationIdsHistory = FifoDeduplicationIdsHistory.newHistory()
   val receiveRequestAttemptCache = new ReceiveRequestAttemptCache
+  private var pendingNotifications: Future[Unit] = Future.successful(())
+  private val notificationLifecycle = new AnyRef
+  private var notificationsStopped = false
+
+  protected def stopNotifications(): Unit = notificationLifecycle.synchronized {
+    notificationsStopped = true
+  }
 
   case class ResultWithEvents[T](result: Option[T], events: List[QueueEventWithOperationStatus] = List.empty)
       extends Logging {
@@ -42,23 +49,23 @@ trait QueueActorStorage {
     def send[U](recipient: Option[ActorRef] = None): ReplyAction[U] = {
       val notificationF =
         if (events == Nil || queueEventListener.isEmpty) {
-          Future.successful(OperationUnsupported)
+          Future.successful(())
         } else {
-          events.foldLeft(Future.successful(List.empty[OperationStatus])) { (prevFuture, nextEvent) =>
-            for {
-              prevResults <- prevFuture
-              nextResult <- sendNotification(nextEvent)
-            } yield prevResults :+ nextResult
+          val notifications = events.foldLeft(pendingNotifications.transform(_ => Success(()))) {
+            (previous, nextEvent) => previous.flatMap(_ => sendNotification(nextEvent).map(_ => ()))
           }
+          pendingNotifications = notifications
+          notifications
         }
 
       val actualSender = recipient.getOrElse(context.sender())
+      val replyingActor = context.self
 
       notificationF.onComplete {
         case Success(_) =>
           result match {
             case Some(r) =>
-              logger.debug(s"Sending message $r from ${context.self} to $actualSender")
+              logger.debug(s"Sending message $r from $replyingActor to $actualSender")
               actualSender ! r
             case None =>
           }
@@ -68,11 +75,16 @@ trait QueueActorStorage {
       DoNotReply()
     }
 
-    private def sendNotification(event: QueueEventWithOperationStatus): Future[OperationStatus] = {
-      queueEventListener
-        .map(_ ? event)
-        .getOrElse(Future.successful(OperationUnsupported))
-    }
+    private def sendNotification(event: QueueEventWithOperationStatus): Future[OperationStatus] =
+      notificationLifecycle.synchronized {
+        if (notificationsStopped) {
+          Future.failed(new IllegalStateException("Queue stopped before persistence notification"))
+        } else {
+          queueEventListener
+            .map(_ ? event)
+            .getOrElse(Future.successful(OperationUnsupported))
+        }
+      }
   }
 
   object ResultWithEvents {
