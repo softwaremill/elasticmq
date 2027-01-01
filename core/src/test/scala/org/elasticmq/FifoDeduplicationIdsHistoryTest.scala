@@ -100,6 +100,25 @@ class FifoDeduplicationIdsHistoryTest extends AnyFunSuite with Matchers {
     )
   }
 
+  test("Cleaning outdated IDs should keep the order of the remaining ones in a long history") {
+    val now = OffsetDateTime.now()
+    val (outdated, recent) = (1 to 5000)
+      .map { i =>
+        val created = if (i <= 3000) now.minusMinutes(10) else now
+        DeduplicationIdWithCreationDate(DeduplicationId(i.toString), created.plusNanos(i.toLong))
+      }
+      .splitAt(3000)
+
+    val history = (outdated ++ recent).foldLeft(FifoDeduplicationIdsHistory.newHistory()) { (history, entry) =>
+      history.addNew(newInternalMessage(Some(entry.id), entry.creationDate))
+    }
+    history.deduplicationIdsByCreationDate shouldBe (outdated ++ recent)
+
+    val cleanedHistory = history.cleanOutdatedMessages(new NowProvider)
+    cleanedHistory.deduplicationIdsByCreationDate shouldBe recent
+    cleanedHistory.messagesByDeduplicationId.keySet shouldBe recent.map(_.id).toSet
+  }
+
   def newInternalMessage(maybeDeduplicationId: Option[DeduplicationId], created: OffsetDateTime): InternalMessage =
     InternalMessage(
       id = "1",
