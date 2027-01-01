@@ -6,7 +6,6 @@ import org.elasticmq.actor.queue.InternalMessage
 import org.elasticmq.util.NowProvider
 
 import java.time.OffsetDateTime
-import scala.annotation.tailrec
 
 /** Contains history of used Deduplication IDs associated with incoming messages to FIFO queues
   * @param messagesByDeduplicationId
@@ -19,7 +18,7 @@ import scala.annotation.tailrec
   */
 case class FifoDeduplicationIdsHistory(
     messagesByDeduplicationId: Map[DeduplicationId, InternalMessage],
-    deduplicationIdsByCreationDate: List[DeduplicationIdWithCreationDate]
+    deduplicationIdsByCreationDate: Vector[DeduplicationIdWithCreationDate]
 ) extends LazyLogging {
 
   def addNew(message: InternalMessage): FifoDeduplicationIdsHistory = {
@@ -38,29 +37,18 @@ case class FifoDeduplicationIdsHistory(
 
   def cleanOutdatedMessages(nowProvider: NowProvider): FifoDeduplicationIdsHistory = {
     val now = nowProvider.now
-    val (idsToRemove, notTerminatedMessages) =
-      partitionMapUntil(deduplicationIdsByCreationDate)(
-        map = _.id,
-        cond = _.creationDate.plusMinutes(DeduplicationIntervalMinutes).isBefore(now)
-      )
+    val idsToRemove = deduplicationIdsByCreationDate.iterator
+      .takeWhile(_.creationDate.plusMinutes(DeduplicationIntervalMinutes).isBefore(now))
+      .map(_.id)
+      .toList
 
     if (idsToRemove.nonEmpty) {
       logger.debug(s"Removing messages from FIFO history store: $idsToRemove")
     }
     new FifoDeduplicationIdsHistory(
       messagesByDeduplicationId -- idsToRemove,
-      notTerminatedMessages
+      deduplicationIdsByCreationDate.drop(idsToRemove.size)
     )
-  }
-
-  private def partitionMapUntil[A, B](coll: List[A])(map: A => B, cond: A => Boolean): (List[B], List[A]) = {
-    @tailrec
-    def go(mapppedElements: List[B], restOfTheColl: List[A]): (List[B], List[A]) = restOfTheColl match {
-      case head :: tail if cond(head) => go(mapppedElements :+ map(head), tail)
-      case _ :: _                     => (mapppedElements, restOfTheColl)
-      case Nil                        => (mapppedElements, List.empty)
-    }
-    go(List.empty, coll)
   }
 }
 
@@ -69,10 +57,10 @@ object FifoDeduplicationIdsHistory {
 
   private def apply(
       messagesByDeduplicationId: Map[DeduplicationId, InternalMessage],
-      deduplicationIdsWithCreationDate: List[DeduplicationIdWithCreationDate]
+      deduplicationIdsWithCreationDate: Vector[DeduplicationIdWithCreationDate]
   ) = new FifoDeduplicationIdsHistory(messagesByDeduplicationId, deduplicationIdsWithCreationDate)
 
-  def newHistory(): FifoDeduplicationIdsHistory = FifoDeduplicationIdsHistory(Map.empty, List.empty)
+  def newHistory(): FifoDeduplicationIdsHistory = FifoDeduplicationIdsHistory(Map.empty, Vector.empty)
 }
 
 case class DeduplicationIdWithCreationDate(id: DeduplicationId, creationDate: OffsetDateTime)
